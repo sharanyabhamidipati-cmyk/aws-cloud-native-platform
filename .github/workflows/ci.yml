@@ -1,39 +1,47 @@
-name: CI Pipeline
+name: CI - Build & Push to ECR
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
+    branches:
+      - master
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: profile-service
 
 jobs:
-  build-and-test:
+  build-and-push:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          python-version: "3.11"
+          role-to-assume: arn:aws:iam::558684556050:role/github-actions-ecr-role
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: Install dependencies
-        working-directory: app
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Basic import test
-        working-directory: app
-        run: |
-          python - <<EOF
-          import flask
-          print("Flask import OK")
-          EOF
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build Docker image
-        working-directory: app
         run: |
-          docker build -t profile-service:ci .
+          docker build -t $ECR_REPOSITORY:latest ./app
+
+      - name: Tag Docker image
+        run: |
+          docker tag $ECR_REPOSITORY:latest \
+          558684556050.dkr.ecr.${AWS_REGION}.amazonaws.com/$ECR_REPOSITORY:latest
+
+      - name: Push Docker image to ECR
+        run: |
+          docker push \
+          558684556050.dkr.ecr.${AWS_REGION}.amazonaws.com/$ECR_REPOSITORY:latest
 
